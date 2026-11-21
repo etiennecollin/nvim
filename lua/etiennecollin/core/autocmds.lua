@@ -176,3 +176,12 @@ vim.api.nvim_create_autocmd("InsertLeave", {
   end,
   desc = "Revert UI tweaks for insert mode.",
 })
+
+vim.api.nvim_create_autocmd("BufReadCmd", {
+  group = vim.api.nvim_create_augroup("etiennecollin-tome", { clear = true }),
+  pattern = { "*.teag", "*.teal", "*.teaw", "*.teaz" },
+  callback = function(args)
+    vim.fn["zip#Browse"](args.file)
+  end,
+  desc = "Browse ToME ZIP archives.",
+})
