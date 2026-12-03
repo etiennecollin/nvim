@@ -26,7 +26,7 @@ require("vim._core.ui2").enable({
     targets = {
       empty = "cmd", -- Empty message (`:echo ""`), with empty `content`. Should clear messages sharing the 'cmdheight' area if it is the only message in a batch.
       bufwrite = "cmd", -- |:write| message
-      confirm = "dialog", -- Message preceding a prompt (|:confirm|, |confirm()|, |inputlist()|, |z=|, …)
+      confirm = "cmd", -- Message preceding a prompt (|:confirm|, |confirm()|, |inputlist()|, |z=|, …)
       emsg = "msg", -- Error (|errors|, internal error, |:throw|, …)
       echo = "msg", -- |:echo| message
       echomsg = "msg", -- |:echomsg| message
@@ -49,21 +49,19 @@ require("vim._core.ui2").enable({
       wildlist = "cmd", -- 'wildmode' "list" message
       wmsg = "msg", -- Warning ("search hit BOTTOM", |W10|, …)
     },
-    cmd = {
-      height = 0.5,
-    },
     dialog = {
       height = 0.5,
     },
     msg = {
       height = 0.5,
-      timeout = 2000,
     },
     pager = {
       height = 1,
     },
   },
 })
+
+vim.opt.messagesopt = "history:500,maxheight:50,pager:<CR>,progress:c,timeout:2000,wait:0"
 
 --------------------------------------------------------------------------------
 -- Set diagnostics
