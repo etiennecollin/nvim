@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Install or remove a user-local Neovim release; uses only Python's standard library."""
+
+import sys
+
+if sys.version_info < (3, 12):
+    raise SystemExit(f"Python 3.12+ required; found {sys.version.split()[0]}")
 
 import argparse
 import fnmatch
@@ -8,7 +17,6 @@ import platform
 import re
 import shutil
 import subprocess
-import sys
 import tarfile
 import tempfile
 import urllib.error
@@ -20,11 +28,12 @@ from typing import Optional
 
 API = "https://api.github.com/repos/neovim/neovim/releases"
 RELEASES = "https://github.com/neovim/neovim/releases"
-VERSION = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?\Z")
+NIGHTLY = "nightly"
+VERSION = re.compile(r"(?:v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?|nightly)\Z")
 HEADERS = {"User-Agent": "install-nvim.py"}
 
 NVIM_INSTALL_PREFIX = "nvim-managed-"
-NVIM_INSTALL_GLOB = f"{NVIM_INSTALL_PREFIX}v[0-9]*"
+NVIM_INSTALL_GLOB = f"{NVIM_INSTALL_PREFIX}*"
 NVIM_INSTALL_BACKUP_PREFIX = ".nvim-backup."
 NVIM_INSTALL_STAGING_PREFIX = ".nvim-staging."
 
@@ -71,10 +80,21 @@ def nvim_version(binary: Path) -> Optional[str]:
         return None
 
 
+def tag_matches_version(tag: str, version: Optional[str]) -> bool:
+    # Whether the version reported by `nvim --version` corresponds to the requested tag.
+    # A `nightly` build reports a moving dev version (e.g. `v0.13.0-dev-2211+g8cf55994e9`)
+    # rather than its tag, so it can never be compared literally; any working build
+    # downloaded from the `nightly` release is accepted.
+    if tag == NIGHTLY:
+        return version is not None
+    return version == tag
+
+
 def get_tag(version: str) -> str:
     # If a version was specified, we get it directly
     if version:
-        tag = version if version.startswith("v") else f"v{version}"
+        # `nightly` is already the full tag; other versions are normalized to `v...` form.
+        tag = NIGHTLY if version == NIGHTLY else (version if version.startswith("v") else f"v{version}")
         url = f"{API}/tags/{urllib.parse.quote(tag, safe='v.+-')}"
 
         # Make sure the requested version is available
@@ -189,7 +209,7 @@ def download_neovim(tag: str, destination: Path):
     # Validate
     staging = destination / root
     binary = staging / "bin/nvim"
-    if not binary.is_file() or not os.access(binary, os.X_OK) or nvim_version(binary) != tag:
+    if not binary.is_file() or not os.access(binary, os.X_OK) or not tag_matches_version(tag, nvim_version(binary)):
         raise RuntimeError(f"Downloaded archive is not a valid Neovim {tag} release")
 
     return staging
@@ -210,10 +230,12 @@ def install(args: Namespace, home: Path):
     target = base / f"{NVIM_INSTALL_PREFIX}{tag}"
     print(f"Target release: {tag}")
 
-    # Check if requested version is already installed
+    # Check if requested version is already installed. The `nightly` tag is rolling, so a
+    # nightly install always re-downloads to pick up the latest build (the backup/restore
+    # logic below swaps the previous build in place), instead of reusing the existing one.
     is_download_needed = True
-    if exists(target) and not args.force:
-        if target.is_dir() and not target.is_symlink() and nvim_version(target / "bin/nvim") == tag:
+    if tag != NIGHTLY and exists(target) and not args.force:
+        if target.is_dir() and not target.is_symlink() and tag_matches_version(tag, nvim_version(target / "bin/nvim")):
             print(f"Neovim {tag} is already installed.")
             is_download_needed = False
         else:
@@ -248,7 +270,7 @@ def install(args: Namespace, home: Path):
 
         # Check that downloaded nvim version is active
         active = nvim_version(link)
-        if active != tag:
+        if not tag_matches_version(tag, active):
             raise RuntimeError(f"Active version mismatch: expected {tag}, got {active or 'unknown'}")
 
         is_install_valid = True
@@ -260,8 +282,8 @@ def install(args: Namespace, home: Path):
         prune(base, target, args.prune)
         print("Done.")
 
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
     finally:
         # Cleanup invalid install
         if not is_install_valid:
@@ -286,14 +308,19 @@ def install(args: Namespace, home: Path):
 
 def main():
     parser = argparse.ArgumentParser(description="Install and manage a user-local Neovim release.")
-    parser.add_argument("--version", "--tag", metavar="TAG")
+    parser.add_argument(
+        "--version",
+        "--tag",
+        metavar="TAG",
+        help="release tag to install (e.g. v0.11.5 or nightly); defaults to the latest stable release",
+    )
     parser.add_argument("--force", action="store_true", help="replace an existing release")
     parser.add_argument("--prune", action="store_true", help="delete other versions without prompting")
     parser.add_argument("--uninstall", action="store_true", help="remove managed installations")
     args = parser.parse_args()
 
     if args.version and not VERSION.fullmatch(args.version):
-        parser.error("invalid release tag; expected a version such as v0.11.5")
+        parser.error("invalid release tag; expected a version such as v0.11.5 or `nightly`")
 
     if args.uninstall and (args.version or args.force or args.prune):
         parser.error("--uninstall cannot be combined with --version, --force, or --prune")
