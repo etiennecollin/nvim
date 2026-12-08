@@ -29,7 +29,8 @@ from typing import Optional
 API = "https://api.github.com/repos/neovim/neovim/releases"
 RELEASES = "https://github.com/neovim/neovim/releases"
 NIGHTLY = "nightly"
-VERSION = re.compile(r"(?:v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?|nightly)\Z")
+LATEST = "latest"
+VERSION = re.compile(r"(?:v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?|nightly|latest)\Z")
 HEADERS = {"User-Agent": "install-nvim.py"}
 
 NVIM_INSTALL_PREFIX = "nvim-managed-"
@@ -91,6 +92,12 @@ def tag_matches_version(tag: str, version: Optional[str]) -> bool:
 
 
 def get_tag(version: str) -> str:
+    # "latest" means "the newest stable release", which is exactly what
+    # happens when no version is specified: clear it and let the lookup
+    # below resolve the tag.
+    if version == LATEST:
+        version = ""
+
     # If a version was specified, we get it directly
     if version:
         # `nightly` is already the full tag; other versions are normalized to `v...` form.
@@ -312,7 +319,7 @@ def main():
         "--version",
         "--tag",
         metavar="TAG",
-        help="release tag to install (e.g. v0.11.5 or nightly); defaults to the latest stable release",
+        help="release tag to install (e.g. v0.11.5, nightly or latest); defaults to the latest stable release",
     )
     parser.add_argument("--force", action="store_true", help="replace an existing release")
     parser.add_argument("--prune", action="store_true", help="delete other versions without prompting")
