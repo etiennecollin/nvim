@@ -1,4 +1,4 @@
 return {
-  "etiennecollin/abolish.nvim",
+  "git@github.com:etiennecollin/abolish.nvim.git",
   dev = false,
 }
